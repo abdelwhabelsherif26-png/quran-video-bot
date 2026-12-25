@@ -1,0 +1,14 @@
+requests>=2.31.0
+Pillow>=10.0.0
+python-dotenv>=1.0.0
+
+# Optional: automatic Arabic speech-to-text alignment for verse timestamps
+# faster-whisper>=1.0.0
+
+# Optional: Telegram bot interface (send recitation video from your phone)
+# python-telegram-bot>=21.0
+
+# Optional: YouTube Data API v3 upload
+# google-api-python-client>=2.120.0
+# google-auth-oauthlib>=1.2.0
+# google-auth-httplib2>=0.2.0

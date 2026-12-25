@@ -1,0 +1,22 @@
+{
+  "number": 112,
+  "name": "سورة الإخلاص",
+  "ayahs": [
+    {
+      "numberInSurah": 1,
+      "text": "قل هو الله احد"
+    },
+    {
+      "numberInSurah": 2,
+      "text": "الله الصمد"
+    },
+    {
+      "numberInSurah": 3,
+      "text": "لم يلد ولم يولد"
+    },
+    {
+      "numberInSurah": 4,
+      "text": "ولم يكن له كفوا احد"
+    }
+  ]
+}
