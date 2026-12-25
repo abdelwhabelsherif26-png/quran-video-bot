@@ -15,6 +15,12 @@ echo ""
 echo ">>> Paste your Pixabay API Key below, then press Enter:"
 read -r PIXABAY_KEY
 PIXABAY_KEY="$(echo "$PIXABAY_KEY" | tr -d '[:space:]')"
+# Mobile browsers sometimes split Pixabay keys across two lines right after '-'
+if [[ "$PIXABAY_KEY" == *- ]]; then
+  read -r PIXABAY_KEY_PART2
+  PIXABAY_KEY_PART2="$(echo "$PIXABAY_KEY_PART2" | tr -d '[:space:]')"
+  PIXABAY_KEY="${PIXABAY_KEY}${PIXABAY_KEY_PART2}"
+fi
 
 if [ -z "$PIXABAY_KEY" ]; then
   echo "No key entered. Cancelled."
