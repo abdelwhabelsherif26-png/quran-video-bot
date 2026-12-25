@@ -213,10 +213,13 @@ def main() -> int:
             return
         await update.message.reply_text(
             "أهلًا بك في بوت فيديوهات القرآن!\n\n"
-            "ابعتلي فيديو أو صوت التلاوة (مش لازم تكتب وصف!) وبعدها ابعت رسالة باسم السورة والآيات، مثل:\n"
+            "ابعتلي **رابط الفيديو** (يوتيوب / تيك توك / ريلز...) أو ملف صوت/فيديو التلاوة، وبعدها ابعت اسم السورة والآيات، مثل:\n"
             "• `يوسف 1-3 | الشيخ الليثي`\n"
             "• `الإخلاص`\n"
             "• `18:1-5 wide` (مقاس أفقي 16:9)\n\n"
+            "أو ابعت اللينك والسورة مع بعض في رسالة واحدة:\n"
+            "`https://youtu.be/...`\n"
+            "`يوسف 1-3 | الشيخ الليثي`\n\n"
             "وهيرجعلك الفيديو على مناظر طبيعية بنفس الصوت الأصلي والآيات بخط عربي جميل بإذن الله.\n"
             "أمر مساعد: `/myid` لمعرفة رقم حسابك.",
             parse_mode="Markdown",
@@ -243,7 +246,7 @@ def main() -> int:
         if file_size > 20 * 1024 * 1024:
             await msg.reply_text(
                 "حجم الملف أكبر من 20 ميجا (الحد الأقصى للتحميل في تيليجرام بوت).\n"
-                "ابعت الصوت فقط (.mp3 أو .m4a) أو قصّ المقطع الأول، وبعدها ابعته تاني."
+                "ابعتلي **رابط الفيديو** مباشر وأنا هسحب الصوت بس من غير حد حجم!"
             )
             return
 
@@ -282,10 +285,56 @@ def main() -> int:
             await msg.reply_text("هذا البوت خاص.")
             return
 
+        from link_downloader import download_audio_from_url, extract_url_and_rest
+
+        url, rest_text = extract_url_and_rest(msg.text)
+        if url:
+            status_msg = await msg.reply_text("جاري سحب الصوت من الرابط...")
+            _clear_pending(user_id)
+            tmp_dir = Path(tempfile.mkdtemp(prefix="tg_quran_url_"))
+            try:
+                audio_path, title = await asyncio.to_thread(
+                    download_audio_from_url, url, tmp_dir
+                )
+            except Exception as exc:
+                import shutil
+
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+                logger.warning("URL audio download failed: %s", exc)
+                await status_msg.edit_text(str(exc))
+                return
+
+            pending_media[user_id] = (audio_path, str(tmp_dir))
+            try:
+                dur = await asyncio.to_thread(get_media_duration, audio_path)
+                dur_label = f" (المدة: {dur:.0f} ثانية)"
+            except Exception:
+                dur_label = ""
+
+            if not rest_text:
+                safe_title = re.sub(r"[_*`\[\]]", "", title)[:80].strip() if title else ""
+                title_line = f"\nالعنوان: {safe_title}" if safe_title else ""
+                await status_msg.edit_text(
+                    f"تم سحب الصوت بنجاح!{dur_label}{title_line}\n\n"
+                    "دلوقتي ابعتلي اسم السورة وأرقام الآيات (واسم القارئ اختياري)، مثل:\n"
+                    "`يوسف 1-3 | الشيخ الليثي`\n"
+                    "أو لو عايزه أفقي لليوتيوب:\n"
+                    "`يوسف 1-3 wide | الشيخ الليثي`",
+                    parse_mode="Markdown",
+                )
+                return
+
+            await status_msg.delete()
+            await _render_and_reply(
+                msg, user_id, audio_path, rest_text, clear_on_success=True
+            )
+            return
+
         entry = pending_media.get(user_id)
         if not entry:
             await msg.reply_text(
-                "ابعتلي فيديو أو صوت التلاوة الأول، وبعدين اكتبلي السورة وأرقام الآيات.\n"
+                "ابعتلي **رابط الفيديو** (يوتيوب/تيك توك/ريلز) أو ملف صوت/فيديو التلاوة الأول،\n"
+                "وبعدين اكتبلي السورة وأرقام الآيات.\n"
                 "مثال: `يوسف 1-3 | الشيخ الليثي`",
                 parse_mode="Markdown",
             )

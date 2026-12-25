@@ -14,7 +14,7 @@ pkg install -y python-pillow 2>/dev/null || true
 
 echo ""
 echo "[2/3] Installing Python libraries..."
-pip install requests python-dotenv python-telegram-bot
+pip install requests python-dotenv python-telegram-bot yt-dlp
 python3 -c "import PIL" 2>/dev/null || pip install Pillow
 
 echo ""
