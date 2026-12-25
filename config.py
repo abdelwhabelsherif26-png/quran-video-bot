@@ -82,6 +82,7 @@ SUBTLE_TEXT = (232, 232, 226, 225)
 SCRIM_ALPHA_MAX = 135                  # Soft dark overlay over nature video
 
 # API keys & integrations (all optional for basic local rendering)
+PIXABAY_API_KEY = os.getenv("PIXABAY_API_KEY", "").strip()
 PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_ALLOWED_USERS = {

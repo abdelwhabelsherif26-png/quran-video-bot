@@ -15,7 +15,13 @@ from pathlib import Path
 
 import requests
 
-from config import BACKGROUNDS_DIR, DEFAULT_NATURE_QUERIES, PEXELS_API_KEY, VideoProfile
+from config import (
+    BACKGROUNDS_DIR,
+    DEFAULT_NATURE_QUERIES,
+    PEXELS_API_KEY,
+    PIXABAY_API_KEY,
+    VideoProfile,
+)
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 
@@ -27,6 +33,94 @@ def list_local_backgrounds(directory: Path = BACKGROUNDS_DIR) -> list[Path]:
     return sorted(
         p for p in directory.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXTS
     )
+
+
+def fetch_pixabay_nature_clip(
+    profile: VideoProfile,
+    query: str | None = None,
+    api_key: str = PIXABAY_API_KEY,
+    save_dir: Path = BACKGROUNDS_DIR,
+) -> Path:
+    """Download a peaceful HD nature clip from Pixabay API."""
+    if not api_key:
+        raise ValueError("PIXABAY_API_KEY غير مضبوط في ملف .env")
+
+    orientation = "portrait" if profile.height > profile.width else "landscape"
+    search_query = query or random.choice(DEFAULT_NATURE_QUERIES)
+
+    resp = requests.get(
+        "https://pixabay.com/api/videos/",
+        params={
+            "key": api_key,
+            "q": search_query,
+            "video_type": "film",
+            "per_page": 15,
+            "safesearch": "true",
+        },
+        timeout=25,
+    )
+    resp.raise_for_status()
+    hits = resp.json().get("hits", [])
+    if not hits:
+        # Retry with a broader query if specific phrase returned empty
+        resp = requests.get(
+            "https://pixabay.com/api/videos/",
+            params={
+                "key": api_key,
+                "q": "nature",
+                "video_type": "film",
+                "per_page": 15,
+                "safesearch": "true",
+            },
+            timeout=25,
+        )
+        resp.raise_for_status()
+        hits = resp.json().get("hits", [])
+    if not hits:
+        raise RuntimeError(f"لم يتم العثور على فيديوهات طبيعة من Pixabay لـ {search_query!r}")
+
+    # Prefer clips matching target orientation if any exist; FFmpeg center-crops nicely either way
+    if orientation == "portrait":
+        matching = [
+            h
+            for h in hits
+            if (h.get("videos", {}).get("medium", {}).get("height") or 0)
+            >= (h.get("videos", {}).get("medium", {}).get("width") or 1)
+        ]
+    else:
+        matching = [
+            h
+            for h in hits
+            if (h.get("videos", {}).get("medium", {}).get("width") or 0)
+            >= (h.get("videos", {}).get("medium", {}).get("height") or 1)
+        ]
+    chosen = random.choice(matching or hits)
+    variants = chosen.get("videos", {})
+
+    # Pick medium/large MP4 >= 720px without pulling giant slow 4K files on mobile
+    candidates = []
+    for key in ("medium", "large", "small"):
+        info = variants.get(key) or {}
+        url = info.get("url")
+        width = info.get("width") or 0
+        if url:
+            candidates.append((key, url, width))
+    if not candidates:
+        raise RuntimeError("لم يتم العثور على رابط فيديو صالح في رد Pixabay")
+
+    good = [c for c in candidates if 720 <= c[2] <= 2000]
+    best_url = (good[0] if good else candidates[0])[1]
+
+    save_dir.mkdir(parents=True, exist_ok=True)
+    out_path = save_dir / f"pixabay_{orientation}_{chosen['id']}.mp4"
+    if not out_path.is_file():
+        with requests.get(best_url, stream=True, timeout=60) as stream:
+            stream.raise_for_status()
+            with out_path.open("wb") as fh:
+                for chunk in stream.iter_content(chunk_size=1024 * 256):
+                    if chunk:
+                        fh.write(chunk)
+    return out_path
 
 
 def fetch_pexels_nature_clip(
@@ -131,12 +225,28 @@ def select_background_video(
         return explicit_path, "custom"
 
     local_clips = list_local_backgrounds()
-    custom_clips = [p for p in local_clips if not p.name.startswith("pexels_")]
+    custom_clips = [
+        p
+        for p in local_clips
+        if not p.name.startswith("pexels_") and not p.name.startswith("pixabay_")
+    ]
     if custom_clips:
         return random.choice(custom_clips), "local"
 
     orientation = "portrait" if profile.height > profile.width else "landscape"
-    cached_pexels = [p for p in local_clips if p.name.startswith(f"pexels_{orientation}_")]
+    cached_stock = [
+        p
+        for p in local_clips
+        if p.name.startswith(f"pixabay_{orientation}_")
+        or p.name.startswith(f"pexels_{orientation}_")
+    ]
+
+    if allow_pexels and PIXABAY_API_KEY:
+        try:
+            clip = fetch_pixabay_nature_clip(profile, query=nature_query)
+            return clip, "pixabay"
+        except Exception as exc:
+            print(f"[backgrounds] Pixabay download failed: {exc}")
 
     if allow_pexels and PEXELS_API_KEY:
         try:
@@ -145,8 +255,8 @@ def select_background_video(
         except Exception as exc:
             print(f"[backgrounds] Pexels download failed: {exc}")
 
-    if cached_pexels:
-        return random.choice(cached_pexels), "pexels-cached"
+    if cached_stock:
+        return random.choice(cached_stock), "stock-cached"
     if local_clips:
         return random.choice(local_clips), "local"
 
