@@ -131,15 +131,24 @@ def select_background_video(
         return explicit_path, "custom"
 
     local_clips = list_local_backgrounds()
-    if local_clips:
-        return random.choice(local_clips), "local"
+    custom_clips = [p for p in local_clips if not p.name.startswith("pexels_")]
+    if custom_clips:
+        return random.choice(custom_clips), "local"
+
+    orientation = "portrait" if profile.height > profile.width else "landscape"
+    cached_pexels = [p for p in local_clips if p.name.startswith(f"pexels_{orientation}_")]
 
     if allow_pexels and PEXELS_API_KEY:
         try:
             clip = fetch_pexels_nature_clip(profile, query=nature_query)
             return clip, "pexels"
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[backgrounds] Pexels download failed: {exc}")
+
+    if cached_pexels:
+        return random.choice(cached_pexels), "pexels-cached"
+    if local_clips:
+        return random.choice(local_clips), "local"
 
     fallback = work_dir / "ambient_nature_bg.mp4"
     generate_calm_fallback_background(profile, duration=min(duration, 18.0), output_path=fallback)
